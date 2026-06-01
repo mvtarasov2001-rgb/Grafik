@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, maximum-scale=5.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="График">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+    <title>График работы | Июнь 2026</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, 'Segoe UI', sans-serif;
+            margin: 5px;
+            background: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            padding: 10px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            overflow-x: auto;
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
+        }
+        h2 { text-align: center; color: #1a1a2e; margin: 5px 0; font-size: 1.2em; }
+        .month-year { text-align: center; color: #666; margin-bottom: 10px; font-size: 0.95em; }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            min-width: 1100px;
+            font-size: 10px;
+            table-layout: fixed;
+        }
+        th, td {
+            border: 1px solid #d0d0d0;
+            padding: 4px 2px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        thead th {
+            background: #1a1a2e;
+            color: white;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            font-size: 9px;
+            padding: 6px 2px;
+        }
+        .surname-col { width: 100px; text-align: left; padding-left: 6px; }
+        .role-col { width: 90px; background: #f5f5f5; font-weight: bold; font-size: 9px; }
+        .num-col { width: 25px; background: #f5f5f5; color: #888; font-size: 9px; }
+        .total-col { width: 60px; background: #e8f5e9; font-weight: bold; }
+        .role-admin td:first-child { border-left: 4px solid #e74c3c; }
+        .role-waiter td:first-child { border-left: 4px solid #3498db; }
+        .role-bartender td:first-child { border-left: 4px solid #9b59b6; }
+        .role-cleaner td:first-child { border-left: 4px solid #2ecc71; }
+        td[contenteditable="true"] {
+            background: #fff;
+            cursor: cell;
+            -webkit-user-select: text;
+            user-select: text;
+        }
+        td[contenteditable="true"]:focus {
+            background: #e3f2fd;
+            outline: 2px solid #1976d2;
+            outline-offset: -1px;
+        }
+        .buttons { display: flex; gap: 8px; margin: 12px 5px; flex-wrap: wrap; justify-content: center; }
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            color: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .btn-export { background: #27ae60; }
+        .btn-reset { background: #e67e22; }
+        .btn:active { transform: scale(0.96); opacity: 0.9; }
+        .legend {
+            margin-top: 10px;
+            font-size: 11px;
+            color: #555;
+            background: #fafafa;
+            padding: 8px;
+            border-radius: 6px;
+            line-height: 1.5;
+        }
+        .legend b { color: #333; }
+    </style>
+</head>
+<body>
+    <div class="container" id="table-container">
+        <h2>ГРАФИК РАБОТЫ</h2>
+        <div class="month-year">Июнь 2026</div>
+        <table id="schedule-table">
+            <thead><tr><th class="num-col">№</th><th class="surname-col">Фамилия</th><th class="role-col">Должность</th></tr></thead>
+            <tbody id="table-body"></tbody>
+        </table>
+        <div class="legend">
+            <b>📝 Ввод:</b> <b>Р</b> = раб. день (1) · <b>В</b> = вых. (0) · <b>1018</b> = 10/18 (авто) · <b>921</b> = 9/21 (авто)<br>
+            <b>💡 Итого</b> считается автоматически
+        </div>
+    </div>
+    <div class="buttons">
+        <button class="btn btn-export" onclick="exportToImage()">📸 Скачать картинку</button>
+        <button class="btn btn-reset" onclick="resetAllData()">🔄 Сбросить</button>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        const DAYS = 31;
+        const VAL = { 'Р':1, 'В':0, 'Р/В':1, 'РВ':1 };
+        const STAFF = [
+            { role:"Администратор", n:2, cls:"role-admin" },
+            { role:"Официант", n:4, cls:"role-waiter" },
+            { role:"Бармен", n:2, cls:"role-bartender" },
+            { role:"Уборщица", n:4, cls:"role-cleaner" }
+        ];
+        const NAMES = {
+            "Администратор":["Иванова А.А.","Петров Б.В."],
+            "Официант":["Смирнов В.Г.","Кузнецова Д.Е.","Попов Ж.З.","Васильева И.К."],
+            "Бармен":["Соколов Л.М.","Михайлов Н.О."],
+            "Уборщица":["Федорова П.Р.","Алексеева С.Т.","Семенова У.Ф.","Григорьева Х.Ц."]
+        };
+
+        function fmt(v) {
+            let d = v.replace(/\D/g,'');
+            if(!d) return v;
+            if(d.length===3) return d[0]+'/'+d.slice(1);
+            if(d.length>=4) return d.slice(0,2)+'/'+d.slice(2,4);
+            return d;
+        }
+
+        function calc(row) {
+            let t=0;
+            row.querySelectorAll('td[contenteditable="true"]').forEach(c=>{
+                let v=c.textContent.trim().toUpperCase();
+                if(VAL[v]!==undefined){ t+=VAL[v]; return; }
+                if(!v) return;
+                let m=v.match(/^(\d{1,2})\/(\d{2})$/);
+                if(m){
+                    let s=+m[1], e=+m[2];
+                    if(e<=s) e+=24;
+                    t+=e-s; return;
+                }
+                m=v.match(/(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
+                if(m){
+                    let sm=+m[1]*60+ +m[2], em=+m[3]*60+ +m[4];
+                    if(em<=sm) em+=1440;
+                    t+=(em-sm)/60;
+                }
+            });
+            return (Math.round(t*10)/10).toFixed(1);
+        }
+
+        function upd(e) {
+            let r=e.target.closest('tr');
+            if(r){ let c=r.querySelector('.total-col'); if(c) c.textContent=calc(r); }
+        }
+
+        function updAll() {
+            document.querySelectorAll('#table-body tr').forEach(r=>{
+                let c=r.querySelector('.total-col'); if(c) c.textContent=calc(r);
+            });
+        }
+
+        function save() {
+            localStorage.setItem('grafik', document.getElementById('table-body').innerHTML);
+        }
+
+        function build() {
+            let hdr=document.querySelector('#schedule-table thead tr');
+            while(hdr.children.length>3) hdr.removeChild(hdr.lastChild);
+            for(let d=1; d<=DAYS; d++) {
+                let th=document.createElement('th'); th.textContent=d; th.style.width='32px'; hdr.appendChild(th);
+            }
+            let tht=document.createElement('th'); tht.textContent='Итого'; tht.classList.add('total-col'); hdr.appendChild(tht);
+            let tb=document.getElementById('table-body'); tb.innerHTML=''; let rn=1;
+            STAFF.forEach(g=>{
+                for(let i=0; i<g.n; i++) {
+                    let tr=document.createElement('tr'); tr.classList.add(g.cls);
+                    let tn=document.createElement('td'); tn.classList.add('num-col'); tn.textContent=rn; tr.appendChild(tn);
+                    let td=document.createElement('td'); td.classList.add('surname-col'); td.contentEditable='true';
+                    td.textContent=(NAMES[g.role]&&NAMES[g.role][i])||g.role+' '+(i+1); tr.appendChild(td);
+                    let trr=document.createElement('td'); trr.classList.add('role-col'); trr.textContent=g.role; tr.appendChild(trr);
+                    for(let d=0; d<DAYS; d++) {
+                        let tdd=document.createElement('td'); tdd.contentEditable='true'; tdd.inputMode='numeric';
+                        tdd.addEventListener('input', function(e){
+                            let rv=this.textContent.trim().toUpperCase();
+                            if(rv==='Р'||rv==='В'||rv==='Р/В'||rv==='РВ'){ if(rv.length>3) this.textContent=rv.slice(0,3); upd(e); return; }
+                            if(/^[А-ЯA-Z]/i.test(rv)){ upd(e); return; }
+                            let f=fmt(rv);
+                            if(this.textContent.trim().toUpperCase()!==f.toUpperCase()){
+                                this.textContent=f;
+                                let s=window.getSelection(), r=document.createRange();
+                                r.selectNodeContents(this); r.collapse(false); s.removeAllRanges(); s.addRange(r);
+                            }
+                            upd(e);
+                        });
+                        tdd.addEventListener('blur', function(e){
+                            let rv=this.textContent.trim().toUpperCase();
+                            if(rv==='РВ') this.textContent='Р/В';
+                            else if(rv==='Р'||rv==='В') this.textContent=rv;
+                            else if(!rv) this.textContent='';
+                            else if(!/^[А-ЯA-Z]/i.test(rv)){ let f=fmt(rv); if(f!==rv) this.textContent=f; }
+                            upd(e); save();
+                        });
+                        tr.appendChild(tdd);
+                    }
+                    let ttt=document.createElement('td'); ttt.classList.add('total-col'); ttt.textContent='0'; tr.appendChild(ttt);
+                    tb.appendChild(tr); rn++;
+                }
+            });
+        }
+
+        function exportToImage() {
+            updAll();
+            html2canvas(document.getElementById('table-container'), { scale:2, backgroundColor:'#fff', logging:false }).then(c=>{
+                let a=document.createElement('a'); a.download='График_Июнь_2026.png'; a.href=c.toDataURL('image/png'); a.click();
+            }).catch(()=>alert('Ошибка экспорта'));
+        }
+
+        function resetAllData() {
+            if(confirm('Очистить все данные?')){ build(); localStorage.removeItem('grafik'); }
+        }
+
+        function load() {
+            let s=localStorage.getItem('grafik');
+            if(s){
+                let hdr=document.querySelector('#schedule-table thead tr');
+                while(hdr.children.length>3) hdr.removeChild(hdr.lastChild);
+                for(let d=1; d<=DAYS; d++){ let th=document.createElement('th'); th.textContent=d; th.style.width='32px'; hdr.appendChild(th); }
+                let tht=document.createElement('th'); tht.textContent='Итого'; tht.classList.add('total-col'); hdr.appendChild(tht);
+                document.getElementById('table-body').innerHTML=s;
+                document.querySelectorAll('#table-body td[contenteditable="true"]').forEach(c=>{
+                    c.addEventListener('input', function(e){
+                        let rv=this.textContent.trim().toUpperCase();
+                        if(rv==='Р'||rv==='В'||rv==='Р/В'||rv==='РВ'){ if(rv.length>3) this.textContent=rv.slice(0,3); upd(e); return; }
+                        if(/^[А-ЯA-Z]/i.test(rv)){ upd(e); return; }
+                        let f=fmt(rv);
+                        if(this.textContent.trim().toUpperCase()!==f.toUpperCase()){
+                            this.textContent=f;
+                            let s=window.getSelection(), r=document.createRange();
+                            r.selectNodeContents(this); r.collapse(false); s.removeAllRanges(); s.addRange(r);
+                        }
+                        upd(e);
+                    });
+                    c.addEventListener('blur', function(e){
+                        let rv=this.textContent.trim().toUpperCase();
+                        if(rv==='РВ') this.textContent='Р/В';
+                        else if(rv==='Р'||rv==='В') this.textContent=rv;
+                        else if(!rv) this.textContent='';
+                        else if(!/^[А-ЯA-Z]/i.test(rv)){ let f=fmt(rv); if(f!==rv) this.textContent=f; }
+                        upd(e); save();
+                    });
+                });
+                updAll();
+            } else { build(); }
+        }
+
+        window.onload = function() {
+            load();
+            document.getElementById('table-body').addEventListener('blur', function(e){
+                if(e.target.isContentEditable) save();
+            }, true);
+        };
+    </script>
+</body>
+</html>
